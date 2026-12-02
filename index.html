@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Reels reflect click dummy</title>
+<style>
+  /* Colours and shapes copied from the app: shell/theme.ts (PILL, RADIUS), shell/components/PopupWindow.tsx,
+     shell/components/GlassFill.tsx and shell/rippleCore.ts (feeling colours). */
+  :root { --night: #160c28; --rim: rgba(201,178,255,0.34); --ink: #f4f1ff; }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  /* around the phone frame: white in a light browser, dark gray in a dark one */
+  html, body { height: 100%; overflow: hidden; background: #ffffff; color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    user-select: none; -webkit-user-select: none; }
+  body { display: flex; align-items: center; justify-content: center; }
+  @media (prefers-color-scheme: dark) { html, body { background: #1e1e20; } }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  /* full screen on a phone, a phone frame on a laptop (393 x 852, as shell/labFrameRule.ts) */
+  #phone { position: relative; width: 100%; height: 100%; height: 100dvh; overflow: hidden; background: #000; }
+  @media (min-width: 500px) {
+    #phone { flex: none; width: 393px; height: 852px; border-radius: 48px;
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.12), 0 24px 80px rgba(0,0,0,0.6); }
+  }
+  .screen { position: absolute; inset: 0; }
+
+  #start { display: flex; align-items: center; justify-content: center; padding: 32px; }
+  #start .pill { max-width: 260px; }
+
+  #feed { height: 100%; overflow-y: scroll; scroll-snap-type: y mandatory; overscroll-behavior: contain;
+    scrollbar-width: none; }
+  #feed::-webkit-scrollbar, #grid::-webkit-scrollbar { display: none; }
+  .reel { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always;
+    display: flex; align-items: center; justify-content: center; }
+  .reel .emoji { font-size: 140px; }
+  .shade { position: absolute; left: 0; right: 0; bottom: 0; height: 45%; pointer-events: none;
+    background: linear-gradient(transparent, rgba(0,0,0,0.7)); }
+  .actions { position: absolute; right: 8px; bottom: 76px; display: flex; flex-direction: column;
+    align-items: center; gap: 18px; font-size: 12px; font-weight: 600; }
+  .actions button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 44px; }
+  .actions svg, .top svg, nav svg { width: 28px; height: 28px; fill: none; stroke: #fff; stroke-width: 1.9;
+    stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 3px rgba(0,0,0,0.45)); }
+  .actions .liked svg { fill: #ff3355; stroke: #ff3355; }
+  .meta { position: absolute; left: 14px; right: 72px; bottom: 74px; text-shadow: 0 1px 4px rgba(0,0,0,0.6); }
+  .who { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; margin-bottom: 8px; }
+  .avatar { width: 32px; height: 32px; border-radius: 50%; background: #fff3; border: 1.5px solid #fff;
+    display: flex; align-items: center; justify-content: center; }
+  .follow { border: 1px solid #fffa; border-radius: 8px; padding: 3px 10px; font-size: 13px; font-weight: 600; }
+  .caption { font-size: 14px; line-height: 19px; }
+  .top { position: absolute; left: 16px; right: 16px; top: max(18px, env(safe-area-inset-top));
+    display: flex; justify-content: space-between; align-items: center; font-size: 22px; font-weight: 800;
+    pointer-events: none; text-shadow: 0 1px 4px rgba(0,0,0,0.6); }
+  nav { position: absolute; left: 0; right: 0; bottom: 0; height: 60px; background: #000;
+    display: flex; justify-content: space-around; align-items: center; padding-bottom: env(safe-area-inset-bottom); }
+  #feedScreen #feed { height: calc(100% - 60px); }
+
+  #checkin { display: flex; align-items: center; justify-content: center; padding: 56px 16px;
+    background: rgba(0,0,0,0.55); animation: fade 0.26s ease-out; }
+  .card { width: 100%; max-width: 400px; height: 100%; display: flex; flex-direction: column; gap: 10px;
+    padding: 20px 16px 16px; background: var(--night); border: 1px solid var(--rim); border-radius: 26px;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.45); }
+  .card h1 { color: var(--ink); font-size: 20px; line-height: 26px; font-weight: 800; text-align: center;
+    margin-bottom: 10px; }
+  #grid { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid;
+    grid-template-columns: repeat(3, 1fr); gap: 6px; grid-auto-rows: max-content; align-content: start; border-radius: 14px; }
+  .thumb { aspect-ratio: 1; border-radius: 10px; display: flex; align-items: center;
+    justify-content: center; font-size: 40px; }
+  .stack { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  /* in front of the thumbnails, letting swipes through to them */
+  #hint { position: absolute; left: 0; right: 0; bottom: 0; padding: 64px 0 12px; pointer-events: none;
+    border-radius: 0 0 14px 14px; background: linear-gradient(transparent, rgba(22,12,40,0.92) 65%);
+    display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 18px;
+    font-weight: 400; color: #fff; }
+  /* the hand is moved right so that its fingertip, at 16.6px / 10.1px in the drawing, is centred */
+  .gesture { position: relative; left: 9.4px; width: 52px; height: 52px; }
+  #hint svg { position: relative; display: block; width: 52px; height: 52px; fill: #fff;
+    filter: drop-shadow(0 2px 6px rgba(0,0,0,0.6)); }
+  /* touch dot at the fingertip, which stretches into a line behind it while swiping */
+  .trail { position: absolute; left: 6.6px; top: 0.1px; width: 20px; height: 20px; border-radius: 10px;
+    background: rgba(255,255,255,0.45); opacity: 0; }
+  /* gone once the end was reached, so that the last row is clear */
+  #hint.done { visibility: hidden; }
+  /* no hand until it plays. It appears after 1 s, rests 0.5 s and swipes; stays away for 2 s;
+     from then on it swipes as soon as it has reappeared */
+  .gesture { opacity: 0; }
+  #hint.nudge .gesture { animation: hand-first 3.18s 1.00s both, hand-loop 2.68s 5.94s infinite; }
+  #hint.nudge .trail { animation: trail-first 3.18s 1.00s both, trail-loop 2.68s 5.94s infinite; }
+
+  .pill { width: 100%; min-height: 52px; border-radius: 999px; padding: 12px 28px; font-size: 17px;
+    font-weight: 800; flex: none; }
+  .primary { background: rgba(73,32,104,0.88); color: #fff; border: 1.25px solid rgba(244,164,255,0.78);
+    box-shadow: 0 7px 11px rgba(13,6,32,0.6); }
+  .primary:active:not(:disabled) { background: rgba(98,32,126,0.93); }
+  .pill:disabled { opacity: 0.4; cursor: default; }
+  .quiet { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.72); }
+  .quiet:active:not(:disabled) { background: rgba(255,255,255,0.14); }
+
+  /* coming in with the next post: it moves with the scroll, which must keep going underneath */
+  #checkin.sliding { animation: none; pointer-events: none; }
+
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  /* only ever upwards: in, press, glide, wait, fade out where it is, then (unseen) back to the start */
+  /* the tap, the line and the swipe; only the rest before the tap differs between the two */
+  @keyframes hand-first {  /* 3.18 s */
+    0% { opacity: 0; transform: translateY(0); }
+    7.55% { opacity: 1; }
+    45.28% { transform: translateY(0); animation-timing-function: ease-in-out; }
+    71.07% { transform: translateY(-60px); }
+    83.33% { opacity: 1; transform: translateY(-60px); }
+    92.45% { opacity: 0; transform: translateY(-60px); }
+    92.77%, 100% { opacity: 0; transform: translateY(0); }
+  }
+  @keyframes hand-loop {  /* 2.68 s */
+    0% { opacity: 0; transform: translateY(0); }
+    8.96% { opacity: 1; }
+    35.07% { transform: translateY(0); animation-timing-function: ease-in-out; }
+    65.67% { transform: translateY(-60px); }
+    80.22% { opacity: 1; transform: translateY(-60px); }
+    91.04% { opacity: 0; transform: translateY(-60px); }
+    91.42%, 100% { opacity: 0; transform: translateY(0); }
+  }
+  @keyframes trail-first {
+    0%, 23.11% { opacity: 0; height: 20px; scale: 0.8; box-shadow: 0 0 0 0 rgba(255,255,255,0.22); }
+    23.27% { opacity: 1; height: 20px; scale: 0.8; box-shadow: 0 0 0 0 rgba(255,255,255,0.22); animation-timing-function: ease-out; }
+    34.28% { height: 20px; scale: 1.2; box-shadow: 0 0 0 7px rgba(255,255,255,0.22); animation-timing-function: ease-in-out; }
+    45.28% { height: 20px; scale: 1; box-shadow: 0 0 0 0 rgba(255,255,255,0.22); animation-timing-function: ease-in; }
+    57.55% { height: 62px; }
+    66.67% { height: 62px; animation-timing-function: ease-out; }
+    78.62%, 100% { opacity: 1; height: 20px; scale: 1; box-shadow: 0 0 0 0 rgba(255,255,255,0); }
+  }
+  @keyframes trail-loop {
+    0%, 8.77% { opacity: 0; height: 20px; scale: 0.8; box-shadow: 0 0 0 0 rgba(255,255,255,0.22); }
+    8.96% { opacity: 1; height: 20px; scale: 0.8; box-shadow: 0 0 0 0 rgba(255,255,255,0.22); animation-timing-function: ease-out; }
+    22.01% { height: 20px; scale: 1.2; box-shadow: 0 0 0 7px rgba(255,255,255,0.22); animation-timing-function: ease-in-out; }
+    35.07% { height: 20px; scale: 1; box-shadow: 0 0 0 0 rgba(255,255,255,0.22); animation-timing-function: ease-in; }
+    49.63% { height: 62px; }
+    60.45% { height: 62px; animation-timing-function: ease-out; }
+    74.63%, 100% { opacity: 1; height: 20px; scale: 1; box-shadow: 0 0 0 0 rgba(255,255,255,0); }
+  }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+  @media (prefers-reduced-motion: reduce) {
+    #checkin { animation: none; }
+    #hint.nudge .gesture { animation: pulse 1.6s ease-in-out 1s infinite; }
+    #hint.nudge .trail { animation: none; }
+  }
+</style>
+</head>
+<body>
+<main id="phone">
+  <section id="start" class="screen">
+    <button id="startButton" class="pill primary">Start</button>
+  </section>
+
+  <section id="feedScreen" class="screen" hidden>
+    <div id="feed"></div>
+    <div class="top"><span>Reels</span>
+      <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4Z"/><circle cx="12" cy="13" r="3.5"/></svg>
+    </div>
+    <nav aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v10h-6v-6H9v6H3Z"/></svg>
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="m10 8 6 4-6 4Z"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M21 3 3 10l7 3 3 8Z"/></svg>
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/></svg>
+    </nav>
+  </section>
+
+  <section id="checkin" class="screen" role="dialog" aria-modal="true" aria-labelledby="title" hidden>
+    <div class="card">
+      <h1 id="title"></h1>
+      <div class="stack">
+        <div id="grid" tabindex="0"></div>
+        <div id="hint">
+          <div class="gesture" aria-hidden="true"><span class="trail"></span><svg viewBox="8 15 512 512"><g transform="rotate(-15 264 271)"><path style="fill: var(--night)" d="M167 96a48 48 0 0 1 96 0v67c21-7 39-2 48 9 28-24 69-11 78 24 34-12 67 11 67 44v126c0 71-59 129-130 129h-29c-29 0-56-9-78-26L86 338c-9-9-14-21-14-34 0-26 21-47 47-47 13 0 24 5 33 14l15 15Z"/><path fill-rule="evenodd" d="M167 96a48 48 0 0 1 96 0v67c21-7 39-2 48 9 28-24 69-11 78 24 34-12 67 11 67 44v126c0 71-59 129-130 129h-29c-29 0-56-9-78-26L86 338c-9-9-14-21-14-34 0-26 21-47 47-47 13 0 24 5 33 14l15 15ZM199 96v266l-69-70c-3-3-7-4-11-4-8 0-16 9-16 16 0 4 1 7 4 10l130 128c17 14 38 22 60 22h29c54 0 98-44 98-98V240c0-9-7-16-16-16s-16 7-16 16v32h-33v-64c0-9-7-16-16-16s-16 7-16 16v64h-32v-64c0-9-7-16-16-16s-16 7-16 16v64h-31V96c0-9-7-16-16-16s-16 7-16 16Z"/></g></svg></div>
+          
+        </div>
+      </div>
+      <button id="enough" class="pill primary"></button>
+      <button id="more" class="pill quiet" disabled></button>
+    </div>
+  </section>
+</main>
+
+<script>
+'use strict';
+// creator, English caption, German caption, emoji, feeling: copied from capture/lab/labPosts.ts
+const POSTS = [
+  ["@daily.giggles","My cat discovered the vacuum cleaner today","Meine Katze hat heute den Staubsauger entdeckt","🐈","joy"],
+  ["@citybeat.news","Prices up again: commuters furious about the new fares","Schon wieder teurer: Pendler wütend über die neuen Fahrpreise","🚇","outrage"],
+  ["@slow.rivers","Ten minutes of rain on a tin roof","Zehn Minuten Regen auf einem Blechdach","🌧️","calm"],
+  ["@kitchen.fails","This sandwich has been in the fridge since March","Dieses Sandwich liegt seit März im Kühlschrank","🥪","disgust"],
+  ["@grandma.knits","Finished a scarf for every grandchild","Für jedes Enkelkind einen Schal gestrickt","🧶","tender"],
+  ["@late.night.tales","Nobody lives on the third floor. So who keeps knocking?","Im dritten Stock wohnt niemand. Wer klopft da also immer?","🚪","fear"],
+  ["@city.hall.live","Parliament votes on the new budget tonight","Der Bundestag stimmt heute Abend über den Haushalt ab","🏛️","neutral"],
+  ["@how.to.fix","How to fix a dripping tap in five steps","Einen tropfenden Wasserhahn in fünf Schritten reparieren","🔧","neutral"],
+  ["@goodbye.summer","Last day at the old house before it gets torn down","Der letzte Tag im alten Haus, bevor es abgerissen wird","🏚️","sadness"],
+  ["@street.argue","Watch this driver block the bike lane, then yell at cyclists","Dieser Fahrer blockiert den Radweg und schreit dann Radfahrer an","🚗","outrage"],
+  ["@puppy.planet","Golden retriever meets snow for the first time","Golden Retriever sieht zum ersten Mal Schnee","🐕","joy"],
+  ["@deep.sea.facts","Something big moved under the boat at 300 metres","In 300 Metern Tiefe hat sich etwas Großes unter dem Boot bewegt","🌊","fear"],
+  ["@forest.walks","Morning fog in the pine forest","Morgennebel im Kiefernwald","🌲","calm"],
+  ["@trend.watch","Influencer caught faking a charity trip","Influencerin beim Fälschen einer Spendenreise erwischt","📸","outrage"],
+  ["@reunions","Soldier surprises his little sister at school","Soldat überrascht seine kleine Schwester in der Schule","🎒","tender"],
+  ["@gross.science","What lives inside an old kitchen sponge, magnified","Was in einem alten Küchenschwamm lebt, vergrößert","🧽","disgust"],
+  ["@lecture.notes","Photosynthesis explained in 60 seconds","Photosynthese in 60 Sekunden erklärt","🌱","neutral"],
+  ["@pet.goodbyes","Saying goodbye to our dog after 14 years","Abschied von unserem Hund nach 14 Jahren","🐾","sadness"],
+  ["@fail.army","When the trampoline wins","Wenn das Trampolin gewinnt","🤸","joy"],
+  ["@news.now","Scandal: city money spent on a private yacht","Skandal: Geld der Stadt für eine private Jacht ausgegeben","🛥️","outrage"],
+  ["@vote.watch","Election night: the first results are in","Wahlabend: die ersten Ergebnisse sind da","🗳️","neutral"],
+  ["@night.drive","Empty motorway at 3am, no music","Leere Autobahn um 3 Uhr nachts, ohne Musik","🌙","calm"],
+  ["@storm.chasers","The tornado turned toward us. We had 40 seconds.","Der Tornado drehte auf uns zu. Wir hatten 40 Sekunden.","🌪️","fear"],
+  ["@baby.steps","First steps, filmed by her big brother","Erste Schritte, gefilmt von ihrem großen Bruder","👶","tender"],
+  ["@street.food","Rating every kebab on one street","Jeder Döner einer Straße im Test","🥙","neutral"],
+  ["@old.letters","Found my late grandfather's letters in the attic","Die Briefe meines verstorbenen Opas auf dem Dachboden gefunden","✉️","sadness"],
+  ["@comment.wars","This reply section is a disaster","Diese Kommentarspalte ist eine Katastrophe","💬","outrage"],
+  ["@rot.timelapse","A strawberry rotting over 30 days","Eine Erdbeere verrottet in 30 Tagen","🍓","disgust"],
+  ["@silly.goats","Goat refuses to get off the trampoline","Ziege will nicht vom Trampolin runter","🐐","joy"],
+  ["@ocean.sounds","Waves on black sand, nothing else","Wellen auf schwarzem Sand, sonst nichts","🏝️","calm"],
+  ["@lost.places","Inside the hospital nobody returned to","Im Krankenhaus, in das niemand zurückkam","🏥","fear"],
+  ["@kind.strangers","Stranger pays for the whole queue's coffee","Ein Fremder zahlt den Kaffee für die ganze Schlange","☕","tender"],
+  ["@review.daily","Honest review of the cheapest headphones","Ehrlicher Test der billigsten Kopfhörer","🎧","neutral"],
+  ["@angry.takes","Why everyone who disagrees with me is wrong","Warum alle, die anderer Meinung sind, falsch liegen","📢","outrage"],
+];
+const COLORS = { joy: '#8BF016', tender: '#FF6B6B', calm: '#2DD4BF', outrage: '#C82A70', fear: '#8B3DF5',
+  sadness: '#2563EB', disgust: '#057964', neutral: '#A39DBF' };
+
+const SEEN_AT_START = 15;
+const PER_ROUND = 3;      // posts seen per round: the first reel and two scrolls
+const IDLE_MS = 3000;             // without scrolling, until the hand is back
+const APPEAR_MS = 1000;           // the delay of the hand's first animation in the styles
+const LINGER_MS = 1500;           // without scrolling or acting on the third post, until the check-in opens
+
+const asked = new URLSearchParams(location.search).get('lang');
+const GERMAN = (asked || navigator.language || 'en').toLowerCase().startsWith('de');
+const L = (en, de) => (GERMAN ? de : en);
+
+const $ = (id) => document.getElementById(id);
+document.documentElement.lang = L('en', 'de');
+$('title').textContent = L('What you have seen so far ...', 'Das hast du bisher gesehen ...');
+$('enough').textContent = L("That's it for now", 'Das war’s für jetzt');
+$('more').textContent = L('I need more', 'Ich brauche mehr');
+
+const ICONS = {
+  like: '<path d="M12 20.2s-7.8-4.8-7.8-10.4A4.4 4.4 0 0 1 12 7.2a4.4 4.4 0 0 1 7.8 2.6c0 5.6-7.8 10.4-7.8 10.4Z"/>',
+  comment: '<path d="M21 12a9 9 0 1 0-4 7.5L21 21l-1.2-4.2A9 9 0 0 0 21 12Z"/>',
+  share: '<path d="M21 3 3 10l7 3 3 8ZM10 13l11-10"/>',
+  save: '<path d="M6 3h12v18l-6-5-6 5Z"/>',
+  more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+};
+const icon = (name) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>';
+
+// seen: how many posts were seen before this round. Past the last post the feed starts again at the first,
+// the check-in then lists every post once, and the next round starts over.
+let seen = SEEN_AT_START;
+const postAt = (i) => POSTS[i % POSTS.length];
+const seenAfterRound = () => Math.min(seen + PER_ROUND, POSTS.length);
+const seenNextRound = () => (seen + PER_ROUND >= POSTS.length ? SEEN_AT_START : seen + PER_ROUND);
+
+function show(id) {
+  $('start').hidden = id !== 'start';
+  $('feedScreen').hidden = id === 'start';
+  $('checkin').hidden = id !== 'checkin';
+}
+
+let idleTimer = 0;
+let lingerTimer = 0;
+let checkInState = 'closed';      // 'closed', 'sliding' (coming in with the next post) or 'open'
+
+function reel(post, n) {
+  const [creator, en, de, emoji, feeling] = post;
+  const el = document.createElement('article');
+  el.className = 'reel';
+  el.style.background = COLORS[feeling];
+  el.innerHTML =
+    '<span class="emoji">' + emoji + '</span><div class="shade"></div>' +
+    '<div class="actions">' +
+      '<button class="like" aria-label="' + L('Like', 'Gefällt mir') + '">' + icon('like') + '<span>' + (12 + n * 7) % 90 + 'k</span></button>' +
+      '<button aria-label="' + L('Comment', 'Kommentieren') + '">' + icon('comment') + '<span>' + (180 + n * 53) % 900 + '</span></button>' +
+      '<button aria-label="' + L('Share', 'Teilen') + '">' + icon('share') + '</button>' +
+      '<button aria-label="' + L('Save', 'Speichern') + '">' + icon('save') + '</button>' +
+      '<button aria-label="' + L('More', 'Mehr') + '">' + icon('more') + '</button>' +
+    '</div>' +
+    '<div class="meta"><div class="who"><span class="avatar">' + emoji + '</span><span></span>' +
+      '<span class="follow">' + L('Follow', 'Folgen') + '</span></div><p class="caption"></p></div>';
+  el.querySelector('.who span:nth-child(2)').textContent = creator;
+  el.querySelector('.caption').textContent = L(en, de);
+  el.querySelector('.like').addEventListener('click', (e) => e.currentTarget.classList.toggle('liked'));
+  return el;
+}
+
+function closeCheckIn() {
+  clearTimeout(idleTimer);
+  clearTimeout(lingerTimer);
+  checkInState = 'closed';
+  $('checkin').classList.remove('sliding');
+  $('checkin').style.transform = '';
+  $('checkin').style.pointerEvents = '';
+}
+
+function startRound() {
+  closeCheckIn();
+  const reels = [];
+  for (let i = 0; i < PER_ROUND; i++) reels.push(reel(postAt(seen + i), seen + i));
+  // the post a further scroll leads to, which "I need more" then starts with
+  reels.push(reel(postAt(seenNextRound()), seenNextRound()));
+  $('feed').replaceChildren(...reels);
+  show('feed');
+  $('feed').scrollTop = 0;
+}
+
+// how far the feed is scrolled past the third post
+const pastThird = () => $('feed').scrollTop - (PER_ROUND - 1) * $('feed').clientHeight;
+
+// scrolling or acting on the third post starts the wait again
+function waitOnThird() {
+  clearTimeout(lingerTimer);
+  if ($('feedScreen').hidden || checkInState !== 'closed' || Math.abs(pastThird()) > 2) return;
+  lingerTimer = setTimeout(openCheckIn, LINGER_MS);
+}
+
+$('feed').addEventListener('scroll', () => {
+  if ($('feedScreen').hidden || checkInState === 'open') return;
+  const past = pastThird();
+  if (past > 8) {
+    // on the way to the next post: the check-in comes in on top of it
+    clearTimeout(lingerTimer);
+    if (checkInState === 'closed') {
+      checkInState = 'sliding';
+      $('checkin').classList.add('sliding');
+      openCheckIn();
+    }
+    const left = Math.max(0, $('feed').clientHeight - past);
+    $('checkin').style.transform = 'translateY(' + left + 'px)';
+    if (left <= 2) settle();
+  } else {
+    // scrolled back before arriving
+    if (checkInState === 'sliding') { closeCheckIn(); show('feed'); }
+    waitOnThird();
+  }
+});
+// liking, commenting and so on count as input; moving the cursor or touching the picture does not
+$('feedScreen').addEventListener('click', (e) => { if (e.target.closest('button, .follow')) waitOnThird(); });
+
+// the check-in has arrived: it stays, and takes input
+function settle() {
+  checkInState = 'open';
+  $('checkin').style.transform = '';
+  // (the class stays, so that the fade does not start now)
+  $('checkin').style.pointerEvents = 'auto';
+  checkEnd();
+  waitForIdle();
+}
+
+function openCheckIn() {
+  const thumbs = [];
+  for (let i = 0; i < seenAfterRound(); i++) {
+    const [creator, en, de, emoji, feeling] = POSTS[i];
+    const el = document.createElement('div');
+    el.className = 'thumb';
+    el.style.background = COLORS[feeling];
+    el.textContent = emoji;
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', creator + ': ' + L(en, de));
+    thumbs.push(el);
+  }
+  $('grid').replaceChildren(...thumbs);
+  $('more').disabled = true;
+  $('hint').classList.remove('done', 'nudge');
+  show('checkin');
+  $('grid').scrollTop = 0;
+  if (checkInState === 'sliding') return;
+  checkInState = 'open';
+  clearTimeout(lingerTimer);
+  checkEnd();
+  waitForIdle();
+}
+
+// once the end was reached, the button stays enabled
+function checkEnd() {
+  const grid = $('grid');
+  if (grid.scrollTop + grid.clientHeight < grid.scrollHeight - 2) return;
+  $('more').disabled = false;
+  $('hint').classList.add('done');
+  $('hint').classList.remove('nudge');
+  clearTimeout(idleTimer);
+}
+
+function waitForIdle(scrolled) {
+  clearTimeout(idleTimer);
+  $('hint').classList.remove('nudge');
+  if ($('hint').classList.contains('done')) return;
+  const start = () => $('hint').classList.add('nudge');
+  if (scrolled) idleTimer = setTimeout(start, IDLE_MS - APPEAR_MS);
+  else start();
+}
+
+$('grid').addEventListener('scroll', () => { waitForIdle(true); checkEnd(); });
+window.addEventListener('resize', () => { if (!$('checkin').hidden) checkEnd(); });
+
+$('startButton').addEventListener('click', () => { seen = SEEN_AT_START; startRound(); });
+$('enough').addEventListener('click', () => { closeCheckIn(); show('start'); });
+$('more').addEventListener('click', () => {
+  seen = seenNextRound();
+  startRound();
+});
+</script>
+</body>
+</html>
