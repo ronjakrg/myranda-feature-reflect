@@ -1,4 +1,4 @@
-# Clickable Prototype: Reflecting on what you have already seen
+# Clickable Prototype: Reflecting on what you have seen so far
 
 A clickable prototype of a short-video feed that stops after a few posts and shows you everything you have watched so far, before you decide whether to keep scrolling.
 

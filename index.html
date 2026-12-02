@@ -5,10 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Reels reflect click dummy</title>
+<title>Prototype | Reflect on what you have seen </title>
 <style>
-  /* Colours and shapes copied from the app: shell/theme.ts (PILL, RADIUS), shell/components/PopupWindow.tsx,
-     shell/components/GlassFill.tsx and shell/rippleCore.ts (feeling colours). */
   :root { --night: #160c28; --rim: rgba(201,178,255,0.34); --ink: #f4f1ff; }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   /* around the phone frame: white in a light browser, dark gray in a dark one */
@@ -20,7 +18,7 @@
   button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
   [hidden] { display: none !important; }
 
-  /* full screen on a phone, a phone frame on a laptop (393 x 852, as shell/labFrameRule.ts) */
+  /* full screen on a phone, a phone frame on a laptop (393 x 852) */
   #phone { position: relative; width: 100%; height: 100%; height: 100dvh; overflow: hidden; background: #000; }
   @media (min-width: 500px) {
     #phone { flex: none; width: 393px; height: 852px; border-radius: 48px;
@@ -187,7 +185,7 @@
 
 <script>
 'use strict';
-// creator, English caption, German caption, emoji, feeling: copied from capture/lab/labPosts.ts
+// creator, English caption, German caption, emoji, feeling
 const POSTS = [
   ["@daily.giggles","My cat discovered the vacuum cleaner today","Meine Katze hat heute den Staubsauger entdeckt","🐈","joy"],
   ["@citybeat.news","Prices up again: commuters furious about the new fares","Schon wieder teurer: Pendler wütend über die neuen Fahrpreise","🚇","outrage"],
@@ -240,8 +238,8 @@ const L = (en, de) => (GERMAN ? de : en);
 const $ = (id) => document.getElementById(id);
 document.documentElement.lang = L('en', 'de');
 $('title').textContent = L('What you have seen so far ...', 'Das hast du bisher gesehen ...');
-$('enough').textContent = L("That's it for now", 'Das war’s für jetzt');
-$('more').textContent = L('I need more', 'Ich brauche mehr');
+$('enough').textContent = L("That's it for now", 'Das war’s erstmal');
+$('more').textContent = L('I need more', 'Ich brauche noch mehr');
 
 const ICONS = {
   like: '<path d="M12 20.2s-7.8-4.8-7.8-10.4A4.4 4.4 0 0 1 12 7.2a4.4 4.4 0 0 1 7.8 2.6c0 5.6-7.8 10.4-7.8 10.4Z"/>',
